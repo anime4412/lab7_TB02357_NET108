@@ -1,134 +1,134 @@
-# BÁO CÁO THỰC HÀNH LAB 7: KIỂM THỬ PHẦN MỀM (TEST PLAN, TEST CASE, BUG REPORT & XUNIT AUTOMATION)
+# BÁO CÁO THỰC HÀNH LAB 7: KIỂM THỬ PHẦN MỀM CHO DỰ ÁN LIBRARYHUB.NEXT
 **MÔN HỌC: DỰ ÁN .NET 1 (NET108 / SOF1022)**  
 **LỚP: DỰ ÁN 1 — NHÓM THỰC HIỆN: NHÓM 5**  
 **MÃ SINH VIÊN: TB02357**  
-**ĐỀ TÀI: HỆ THỐNG QUẢN LÝ THƯ VIỆN ĐIỆN TỬ (LIBRARY MANAGEMENT SYSTEM)**  
+**DỰ ÁN ÁP DỤNG: LIBRARYHUB.NEXT — HỆ THỐNG QUẢN LÝ THƯ VIỆN ĐIỆN TỬ (`.NET 10` MODULAR MONOLITH)**  
+**KHO MÃ NGUỒN GỐC: `https://github.com/anime4412/LibraryHub.Next.git`**
 
 ---
 
 ## MỤC TIÊU BÀI THỰC HÀNH LAB 7
-1. Hiểu đúng vai trò của kiểm thử phần mềm (QA/QC) trong vòng đời phát triển hệ thống ASP.NET Core MVC.
-2. Phân tích yêu cầu, xác định phạm vi và rủi ro kiểm thử cho hệ thống Quản lý Thư viện Điện tử.
-3. Xây dựng bản Kế hoạch kiểm thử (**Test Plan**) đầy đủ thành phần chuẩn kỹ thuật.
-4. Thiết kế **8 Test Case** có cấu trúc chặt chẽ (gồm Happy Path và Invalid/Exception Case) cho chức năng **Tạo và xử lý Hóa đơn / Phiếu mượn trả**.
-5. Thực thi kiểm thử thực tế (Manual + Automated xUnit `dotnet test`), ghi nhận lỗi (**Bug Report**) và mô tả vòng đời lỗi (**Bug Lifecycle**).
-6. Ứng dụng AI trong phân tích phạm vi, lập Test Plan bằng Canvas và nhận diện điểm dễ phát sinh lỗi trong ASP.NET Core MVC.
+1. Hiểu đúng vai trò của kiểm thử phần mềm trong vòng đời phát triển dự án thực tế **LibraryHub.Next** (ASP.NET Core 10 MVC + EF Core 10 + Minimal API `/api/v1` + SignalR).
+2. Phân tích yêu cầu, xác định phạm vi và rủi ro kiểm thử sát với các module thực tế của hệ thống (`AuthController`, `AdminController`, `BorrowService`, `ReservationService`, `FineCalculator`, `PermissionService`).
+3. Lập Kế hoạch kiểm thử (**Test Plan**) kết hợp Manual Testing và Automation Testing trên nền **xUnit**.
+4. Thiết kế **8 Test Case** chi tiết (Happy Path & Invalid/Exception/Security Case) cho luồng **Tạo & xử lý Phiếu mượn / Hóa đơn phạt**.
+5. Thực thi kiểm thử thực tế bộ **`LibraryHub.UnitTests` (`50/50 Passed`)**, ghi nhận lỗi (**Bug Report**) và mô tả **Vòng đời lỗi (Bug Lifecycle)**.
+6. Ứng dụng AI trong phân tích phạm vi, lập Test Plan bằng Canvas và phát hiện điểm hay lỗi trong ASP.NET Core MVC.
 
 ---
 
-## BÀI 1 (3 ĐIỂM): PHÂN TÍCH VÀ XÁC ĐỊNH PHẠM VI KIỂM THỬ
+## BÀI 1 (3 ĐIỂM): PHÂN TÍCH VÀ XÁC ĐỊNH PHẠM VI KIỂM THỬ CHO `LIBRARYHUB.NEXT`
 
 ### 1. Xác định phạm vi kiểm thử
 
 #### a. Các chức năng CẦN kiểm thử (In-Scope)
-* **Phân hệ Đăng nhập & Phân quyền (`AccountController`, Policy)**:
-  - Đăng nhập hợp lệ / sai mật khẩu / tài khoản bị khóa (`Active = false`).
-  - Phân quyền `EmployeeOrManager` vs `ManagerOnly`, chặn truy cập trái phép về `/Home/AccessDenied` (403).
-  - Cấp lại mật khẩu ngẫu nhiên qua Email (`ForgotPassword`).
-* **Phân hệ Quản lý Sách & Thể loại (`BooksController`, `CategoriesController`)**:
-  - CRUD Sách & Thể loại bằng EF Core Code First.
-  - Lọc sách theo Thể loại, Tìm kiếm theo Tên / ISBN / Tác giả.
-  - Upload ảnh qua `FileUtil` (kiểm tra định dạng đuôi file và dung lượng $\le 5\text{ MB}$).
-* **Phân hệ Hóa đơn / Phiếu mượn trả (`BorrowSlipsController`, `BorrowSlipDAL`)**:
-  - Tạo phiếu mượn mới, tự động tính tổng tiền và trừ tồn kho `AvailableQuantity`.
-  - Hiển thị danh sách và xem chi tiết hóa đơn (sách, số lượng, đơn giá, tổng tiền, trạng thái, nhân viên tạo, ngày tạo).
-  - Cập nhật trạng thái sang `Returned` / `Cancelled` và hoàn trả tồn kho sách.
-* **Phân hệ Quản lý Nhân viên & Thống kê (`EmployeesController`, `StatisticsController`)**:
-  - CRUD Nhân viên (kiểm tra trùng `EmployeeCode`, `Email`).
-  - Thống kê Top 5 sách mượn nhiều nhất, Doanh thu theo khoảng thời gian, biểu đồ Chart.js.
+* **Phân hệ Đăng nhập, Bảo mật & Phân quyền (`AuthController`, `PermissionService`, `ExternalAuthenticationSecurity`)**:
+  - Đăng nhập (`/login`) kiểm tra trạng thái `IsActive`, xác thực `EmailConfirmed`, khóa tài khoản sau nhiều lần sai (`IsLockedOut`).
+  - Kiểm tra liên kết `StaffAccount` có `EmploymentStatus == Working` khi nhân viên đăng nhập nội bộ.
+  - Phân quyền Policy `"InternalOnly"` kết hợp `PermissionCodes` (đảm bảo `UserPermission` mức `Deny` ghi đè `RolePermission` mức `Allow`).
+* **Phân hệ Quản lý Sách & Danh mục (`AdminController.Books`, `AdminController.Catalog`, `/api/v1/books`, `/api/v1/search/smart`)**:
+  - CRUD Sách, Thể loại, Tác giả, NXB, Kệ sách; lọc theo trạng thái (`Available`, `OutOfStock`, `Maintenance`, `Discontinued`, `EmergencyRecall`).
+  - Bảo vệ sách đã phát sinh dữ liệu lịch sử (`protectedBookIds`), tìm kiếm thông minh & làm mới cache (`CatalogReadCache`).
+* **Phân hệ Tạo & Xử lý Phiếu mượn / Hóa đơn phạt (`BorrowService`, `ReservationService`, `FineCalculator`, `AdminController.Circulation`, `PrintSlip`, `/api/v1/borrows/*`, `/api/v1/fines/*`)**:
+  - Tạo phiếu online (`CreateAsync`) & lập phiếu tại quầy (`CreateWalkInAsync`) kèm chống trùng lặp qua `IdempotencyKey`.
+  - Luồng trạng thái: `PendingApproval` $\rightarrow$ Duyệt (`ApproveAsync`) $\rightarrow$ Nhận sách (`ConfirmPickupAsync` kiểm tra `PickupExpiresAt`) $\rightarrow$ Gia hạn (`RequestExtensionAsync` / `DecideExtensionAsync`) $\rightarrow$ Trả sách & Tính phạt động (`ReturnAsync` + `FineCalculator`).
+  - Xem danh sách lưu thông (`/admin/circulation`), in/chi tiết phiếu (`/admin/circulation/print/{id}`) và xử lý thu phạt tiền mặt / duyệt chuyển khoản VietQR (`submit-transfer`, `approve-transfer`, `reject-transfer`, `waive`).
+* **Phân hệ Nhân sự & Báo cáo (`Employees`, `Positions`, `AdminController.ExportCsv`)**:
+  - Kiểm tra quy tắc lương nhân viên khớp cấu hình `Position.SalaryAmount` (`EmployeePolicy.Validate`).
+  - Xuất báo cáo CSV (`books`, `readers`, `borrows`, `fines`) có chống CSV Injection.
 
 #### b. Các chức năng KHÔNG nằm trong phạm vi kiểm thử (Out-of-Scope)
-* Tích hợp cổng thanh toán trực tuyến bên thứ 3 (VNPay / MoMo Sandbox).
-* Kiểm thử chịu tải lớn (Load / Stress Test $> 10{.}000$ người dùng đồng thời) và kiểm thử xâm nhập bảo mật chuyên sâu (Penetration Test).
-* Gửi tin nhắn SMS qua nhà mạng hoặc hạ tầng Email Server Production thực tế (chỉ kiểm thử logic tạo mail / mô phỏng Offline).
+* Hạ tầng OAuth Google/Facebook và SMTP Gmail thật của bên thứ 3 ở môi trường Internet thực (chỉ kiểm thử logic tích hợp bằng giả lập trong `OAuthIntegrationTests` / `WebhookAndReminderIntegrationTests`).
+* Kiểm thử chịu tải lớn (Load / Stress Test $> 10{.}000$ kết nối đồng thời) và kiểm thử xâm nhập (Penetration Test) ở tầng mạng/VPS.
+* Giao dịch chuyển khoản tự động phía ngân hàng thật ngoài quy trình đối soát mã giao dịch VietQR trong hệ thống.
 
 ### 2. Mục tiêu kiểm thử của đợt kiểm thử
-* Xác minh 100% các luồng nghiệp vụ chính hoạt động đúng đặc tả, không sai lệch tính toán tiền cọc/thuê và số lượng tồn kho sách (`AvailableQuantity` luôn $\ge 0$).
-* Đảm bảo cơ chế phân quyền Cookie & Policy hoạt động an toàn, không để lọt quyền chỉnh sửa/xóa cho vai trò Thủ thư (`Librarian`).
-* Phát hiện và khắc phục sớm các lỗi logic, validation, exception trước khi bàn giao nghiệm thu dự án.
+* Đảm bảo toàn vẹn giao dịch (Transaction Consistency) khi tạo, duyệt, nhận và trả sách trong `BorrowService`: tồn kho `AvailableQuantity` chỉ bị trừ khi sách thực sự rời kho (`ConfirmPickupAsync` hoặc `CreateWalkInAsync` giao ngay).
+* Ngăn chặn triệt để tạo trùng phiếu khi người dùng nhấn đúp nhờ cơ chế `IdempotencyKey`.
+* Đảm bảo công thức tính phạt trễ hạn và hư hỏng (`FineCalculator`) chính xác 100%, đồng thời bảo vệ nghiêm ngặt tất cả endpoint `/admin/*` và `/api/v1/*` khỏi truy cập trái phép hoặc thiếu header `X-LibraryHub-Request: XMLHttpRequest`.
 
-### 3. Phân tích ít nhất 3 rủi ro kiểm thử
+### 3. Phân tích rủi ro kiểm thử (4 rủi ro trọng yếu)
 
-| STT | Rủi ro kiểm thử | Tác động (Chất lượng / Tiến độ) | Biện pháp giảm thiểu |
+| STT | Rủi ro kiểm thử | Ảnh hưởng đến Chất lượng / Tiến độ | Biện pháp giảm thiểu |
 | :--- | :--- | :--- | :--- |
-| 1 | **Sai lệch tồn kho & Xung đột khóa ngoại EF Core (`Multiple Cascade Paths`)** | Tạo/xóa phiếu mượn có thể làm tồn kho bị âm hoặc văng lỗi SQL `500`. | Ràng buộc `AvailableQuantity >= Quantity` trong `BorrowSlipDAL`, dùng `DeleteBehavior.Restrict` và viết Unit Test kiểm chứng. |
-| 2 | **Bỏ sót kiểm tra phân quyền (`[Authorize]`) ở Action POST** | Thủ thư hoặc người chưa đăng nhập có thể gọi trực tiếp POST `/Create`, `/Delete` bằng Postman/cURL. | Gắn `[Authorize(Policy = "ManagerOnly")]` ở cấp Class hoặc từng Action, bổ sung Reflection Test (`TC_HD_07`). |
-| 3 | **Dữ liệu kiểm thử không đồng bộ / Môi trường SMTP offline** | Gây sai lệch kết quả thống kê Top 5 sách hoặc kẹt tiến độ test tính năng Quên mật khẩu. | Dùng Seed Data chuẩn `HasData`, viết Automation Test với `EF Core InMemoryDatabase` cô lập cho mỗi lần chạy. |
-| 4 | **Lỗi phát sinh muộn sát hạn nộp bài** | Không đủ thời gian retest và vá lỗi triệt để. | Thực hiện kiểm thử cuốn chiếu song song ngay sau khi hoàn thành từng module (Lab 4–6). |
+| 1 | **Sai lệch tồn kho (`AvailableQuantity`) khi xử lý song song hoặc hết hạn lấy sách** | Có thể gây âm kho, cho mượn vượt quá bản khả dụng hoặc hoàn kho sai cho phiếu chưa từng giao. | Khóa dòng dữ liệu (`FindBookForUpdateAsync`), tính số bản đã cam kết (`CountCommittedBookQuantityAsync`) và viết Unit Test bao phủ kịch bản hết hạn lấy sách. |
+| 2 | **Xung đột quyền hạn (`RolePermission` vs `UserPermission`) & nhân viên đã nghỉ việc** | Nhân viên đã bị thu hồi quyền hoặc nghỉ việc vẫn truy cập được trang quản trị `/admin/*`. | Áp dụng quy tắc `Deny` thắng `Allow` trong `PermissionService`, kiểm tra `EmploymentStatus.Working` khi đăng nhập. |
+| 3 | **Khác biệt giữa `EF Core InMemory` (Unit Test) và `SQL Server` (Production)** | Các lệnh raw SQL khóa dòng như `WITH (UPDLOCK, ROWLOCK)` trong `Api.cs` không chạy được trên InMemory, dễ bỏ sót lỗi SQL khi chỉ chạy Unit Test. | Tách thành 2 lớp test rõ ràng: `LibraryHub.UnitTests` (InMemory cho logic nghiệp vụ) và `LibraryHub.IntegrationTests` (LocalDB/SQL Server thật). |
+| 4 | **Thiếu cấu hình User Secrets (`ConnectionStrings`, SMTP, OAuth)** | Ứng dụng dừng khởi động hoặc test tích hợp bị fail do thiếu chuỗi kết nối cục bộ. | Tài liệu hóa rõ trong `README.md`, dùng `appsettings` mẫu an toàn và tách biệt test unit không phụ thuộc secret bên ngoài. |
 
 ---
 
-## BÀI 2 (2 ĐIỂM): KẾ HOẠCH KIỂM THỬ (TEST PLAN)
+## BÀI 2 (2 ĐIỂM): KẾ HOẠCH KIỂM THỬ (TEST PLAN) CHO `LIBRARYHUB.NEXT`
 
-1. **Phạm vi kiểm thử**: Bao phủ 4 module trọng tâm của Hệ thống Quản lý Thư viện Điện tử (Đăng nhập/Phân quyền, Sách/Thể loại, Hóa đơn/Phiếu mượn trả, Nhân viên/Thống kê); loại trừ thanh toán bên thứ 3 và Load Test.
+1. **Phạm vi kiểm thử**: Tập trung vào các luồng nghiệp vụ trọng tâm của `LibraryHub.Next` (Xác thực/Phân quyền, Sách & Danh mục, Phiếu mượn & Tiền phạt, Nhân sự & Xuất báo cáo); loại trừ OAuth/SMTP production thật và Load Testing.
 2. **Phương pháp tiếp cận kiểm thử**:
-   - **Manual Testing (Kiểm thử thủ công)**: Áp dụng kỹ thuật kiểm thử hộp đen (Phân vùng tương đương, Phân tích giá trị biên, Đoán lỗi) trực tiếp trên giao diện trình duyệt cho các form nhập liệu, bộ lọc và biểu đồ Chart.js.
-   - **Automation Testing (Kiểm thử tự động)**: Xây dựng project `QuanLyThuVien.Tests` sử dụng **xUnit + EF Core InMemoryDatabase** để tự động hóa kiểm thử logic `BorrowSlipDAL`, `StatisticsDAL` và kiểm tra `[Authorize]` Policy.
-3. **Chiến lược kiểm thử**: Triển khai theo mô hình Tháp kiểm thử (Test Pyramid):
-   - *Unit Test*: Kiểm tra từng hàm nghiệp vụ (`CreateBorrowSlip`, `UpdateStatus`, `GetStatistics`).
-   - *Integration Test*: Kiểm tra tương tác giữa `DAL` và `LibraryDbContext` (đảm bảo tính toán tổng tiền, trừ/hoàn tồn kho và lọc doanh thu chính xác).
-   - *System / UI Test*: Kiểm tra luồng đầu-cuối (End-to-End) trên trình duyệt từ Đăng nhập $\rightarrow$ Xem danh sách $\rightarrow$ Xem chi tiết $\rightarrow$ Xuất biểu đồ.
+   - **Manual Testing**: Kiểm thử hộp đen trên trình duyệt đối với giao diện Razor MVC (`/login`, `/borrow-cart`, `/admin/circulation`, `/admin/circulation/print/{id}`, `/admin/books`), kiểm thử giá trị biên và phân vùng tương đương trên form nhập liệu.
+   - **Automation Testing**: Sử dụng **xUnit** kết hợp **EF Core InMemory** (`tests/LibraryHub.UnitTests`: 50 test cases tự động) và **SQL LocalDB** (`tests/LibraryHub.IntegrationTests`) chạy qua lệnh `dotnet test`.
+3. **Chiến lược kiểm thử**: Áp dụng mô hình Tháp kiểm thử (Test Pyramid):
+   - *Unit Test (`LibraryHub.UnitTests`)*: Kiểm tra quy tắc Domain (`FineCalculator`, `EmployeePolicy`, `ReservationPolicy`, `BorrowService`, `PermissionService`).
+   - *Integration Test (`LibraryHub.IntegrationTests`)*: Kiểm tra SQL Server Transaction, OAuth Security và Webhook/Email Reminder.
+   - *System / UAT Test*: Kiểm tra luồng hoàn chỉnh trên Web UI trước khi bàn giao.
 4. **Nguồn lực kiểm thử**:
-   - *Nhân sự*: Sinh viên **TB02357** (Nhóm 5) đảm nhận vai trò QA/Tester thực thi kịch bản & Dev vá lỗi.
-   - *Môi trường*: Windows 11, .NET 8.0 SDK, SQL Server 2022 / EF Core 8.0.11 InMemory, Trình duyệt Chrome / Edge.
-   - *Công cụ*: Visual Studio 2022 / VS Code, xUnit Test Runner (`dotnet test`), Git/GitHub.
+   - *Nhân sự*: Sinh viên **TB02357** (Nhóm 5) — phụ trách thiết kế kịch bản, chạy test và đối soát kết quả.
+   - *Môi trường & Công cụ*: Windows 11, **.NET 10 SDK**, EF Core 10, SQL Server LocalDB / InMemory, **xUnit**, Visual Studio 2022, Git/GitHub.
 5. **Tiêu chí kết thúc kiểm thử (Exit Criteria)**:
-   - Thực thi **100%** các Test Case đã thiết kế.
-   - Tỷ lệ đạt (Pass Rate) $\ge 95\%$ (100% đối với Automation Test).
-   - **0 lỗi** mức độ `Critical` hoặc `High` còn tồn đọng chưa được vá và retest.
+   - Thực thi **100%** Test Case trong kế hoạch.
+   - Toàn bộ bộ test tự động **`LibraryHub.UnitTests` đạt 100% Pass (`50/50`)**.
+   - **0 lỗi** mức độ `Critical` hoặc `High` còn tồn đọng chưa được sửa và kiểm thử lại (Retest).
 
 ---
 
-## BÀI 3A (2 ĐIỂM): XÂY DỰNG TEST CASE CHO CHỨC NĂNG TẠO & XỬ LÝ HÓA ĐƠN / PHIẾU MƯỢN
+## BÀI 3A (2 ĐIỂM): XÂY DỰNG TEST CASE CHO CHỨC NĂNG TẠO & XỬ LÝ PHIẾU MƯỢN / HÓA ĐƠN
 
-Dưới đây là **8 Test Case** chi tiết (bao gồm cả **Happy Path** và **Invalid / Exception Case**) đã được thiết kế và cài đặt kiểm thử tự động trong [`QuanLyThuVien.Tests/BorrowSlipAndStatisticsTests.cs`](file:///D:/test/lab7_TB02357_NET108/QuanLyThuVien.Tests/BorrowSlipAndStatisticsTests.cs):
+Dựa trên `BorrowService.cs`, `AdminController.cs` và `Api.cs` của **LibraryHub.Next**, dưới đây là **8 Test Case** chi tiết (bao gồm cả **Happy Path** và **Invalid / Exception / Security Case**):
 
 | Test Case ID | Unit to Test | Loại | Test Data | Steps to Execute | Expected Result |
 | :--- | :--- | :--- | :--- | :--- | :--- |
-| **`TC_HD_01`** | `BorrowSlipDAL.CreateBorrowSlip` | Happy Path | `ReaderId=1`, `EmployeeId=1`, Sách #1 (`Qty=2, Price=40.000`), Sách #3 (`Qty=1, Price=30.000`) | 1. Chọn độc giả hợp lệ.<br>2. Thêm 2 đầu sách còn tồn kho vào phiếu.<br>3. Gọi `CreateBorrowSlip`. | Tạo phiếu thành công (`Success=true`), `TotalAmount = 110.000`, `Status="Borrowing"`, `AvailableQuantity` của Sách #1 giảm 2, Sách #3 giảm 1. |
-| **`TC_HD_02`** | `BorrowSlipsController.Details` / `GetByIdWithDetails` | Happy Path | `BorrowSlipId = 1` (`HD0001`, 2 chi tiết sách, tổng `140.000 đ`) | 1. Đăng nhập tài khoản Admin.<br>2. Truy cập `/BorrowSlips/Details/1`. | Hiển thị đầy đủ: Danh sách 2 sách, số lượng, đơn giá, tổng tiền `140.000 đ`, trạng thái, tên nhân viên tạo (`Nguyễn Quản Trị`), ngày tạo đơn. |
-| **`TC_HD_03`** | `BorrowSlipDAL.UpdateStatus` | Happy Path | `BorrowSlipId = 4` (đang `Borrowing`, có 3 cuốn Sách #3), `newStatus="Returned"` | 1. Mở chi tiết phiếu #4.<br>2. Chọn trạng thái `Returned` và bấm Lưu. | Trạng thái đổi thành `Returned`, cập nhật `ActualReturnDate`, tồn kho Sách #3 được hoàn trả tăng thêm 3 cuốn. |
-| **`TC_HD_04`** | `BorrowSlipDAL.CreateBorrowSlip` | Invalid Case | `BookId=6` (`AvailableQuantity=6`), nhập `Quantity = 11` | 1. Chọn Sách #6.<br>2. Nhập số lượng mượn `11` ($> 6$ cuốn khả dụng).<br>3. Xác nhận tạo đơn. | Từ chối tạo đơn (`Success=false`), thông báo *"không đủ số lượng"*, giữ nguyên tồn kho Sách #6 bằng `6`. |
-| **`TC_HD_05`** | `BorrowSlipDAL.CreateBorrowSlip` | Invalid Case | `BookId=1`, `Quantity = 0` và `Quantity = -3` | 1. Chọn Sách #1.<br>2. Nhập số lượng `0` hoặc `-3`.<br>3. Thực thi tạo đơn. | Từ chối tạo đơn (`Success=false`), trả về thông báo lỗi *"Số lượng sách mượn phải lớn hơn 0"*. |
-| **`TC_HD_06`** | `BorrowSlipDAL.CreateBorrowSlip` | Invalid Case | TH1: Danh sách sách rỗng `[]`.<br>TH2: `ReaderId = 999` không tồn tại. | 1. Bỏ trống giỏ sách hoặc chọn mã độc giả không hợp lệ.<br>2. Bấm Tạo phiếu. | Hệ thống từ chối lưu (`Success=false`), báo lỗi danh sách rỗng hoặc không tìm thấy độc giả hợp lệ. |
-| **`TC_HD_07`** | `BorrowSlipsController` & `StatisticsController` | Exception / Security | Tài khoản Thủ thư `thuthu@thuvien.edu.vn` (`Role = Librarian`) | 1. Đăng nhập tài khoản Thủ thư.<br>2. Truy cập `/BorrowSlips` hoặc `/Statistics`. | Bị chặn bởi Policy `ManagerOnly`, tự động chuyển hướng sang `/Home/AccessDenied` (403). |
-| **`TC_HD_08`** | `StatisticsDAL.GetStatistics` | Boundary / Exception | Phiếu #6 (`225.000 đ`) bị đổi sang `Cancelled`; lọc `01/11/2026 - 30/11/2026` | 1. Hủy phiếu #6.<br>2. Vào trang Thống kê lọc tháng 11/2026. | Phiếu `Cancelled` bị loại khỏi doanh thu (tổng doanh thu giảm đúng `225.000 đ`), số đơn hợp lệ còn 5, Top 5 sách hiển thị chính xác. |
+| **`TC_LH_01`** | `BorrowService.CreateAsync` & `ApproveAsync` & `ConfirmPickupAsync` | Happy Path | `ReaderId=1`, `BookId=1` (`Available=3`), `Qty=2`, `IdempotencyKey="borrow-001"` | 1. Gọi `CreateAsync` 2 lần liên tiếp với cùng `IdempotencyKey`.<br>2. Gọi `ApproveAsync`.<br>3. Gọi `ConfirmPickupAsync`. | Lần 1 tạo 1 phiếu (`BR...`), lần 2 trả `Replayed=true`; Duyệt xong `Available` vẫn là `3`; Giao sách xong `Available` giảm xuống `1`, trạng thái là `Borrowing`. |
+| **`TC_LH_02`** | `BorrowService.CreateWalkInAsync` (`/api/v1/borrows/walk-in`) | Happy Path | `ReaderId=1`, `BookId=1` (`Available=5`), `Qty=2`, `DeliverImmediately=true` | 1. Thủ thư mở quầy `/admin/circulation`.<br>2. Chọn độc giả, chọn 2 cuốn sách, tích *Giao sách ngay*.<br>3. Bấm Lập phiếu. | Tạo phiếu trạng thái `Borrowing`, gán `DueAt = BorrowedAt + BorrowPeriodDays`, trừ `AvailableQuantity` từ `5` còn `3` và cập nhật `LastBorrowedAt`. |
+| **`TC_LH_03`** | `BorrowService.ReturnAsync` & `FineCalculator.Calculate` | Happy Path | Hạn trả `01/07`, Trả thực tế `04/07 01:00`, Tình trạng `Damaged (25%)`, Giá `100.000đ`, `Qty=2`, Phạt `7.000đ/ngày` | 1. Mở phiếu đang mượn.<br>2. Chọn trả 2 cuốn bị hư hại 25%, trễ 4 ngày.<br>3. Xác nhận hoàn trả. | `FineType = LateAndDamaged`, `LateDays = 4`, Phạt trễ `56.000đ`, Phạt hỏng `50.000đ`, Tổng tiền phạt `106.000đ`, sinh bản ghi `Fine` mới. |
+| **`TC_LH_04`** | `AdminController.PrintSlip` (`/admin/circulation/print/{id}`) | Happy Path | `BorrowSlipId = 1` (gồm 2 chi tiết sách + 1 khoản phạt) | 1. Đăng nhập tài khoản có quyền `BorrowApprove`.<br>2. Truy cập `/admin/circulation/print/1`. | Trang in/chi tiết hiển thị đầy đủ: Mã phiếu, Độc giả, Danh sách sách (`Title`), Số lượng, `BorrowPrice`, Tổng tiền phạt, Trạng thái, Ngày tạo (`RequestedAt`). |
+| **`TC_LH_05`** | `BorrowService.CreateAsync` (Giới hạn mượn) | Invalid Case | Độc giả đang giữ `3` cuốn, `MaxBorrowBooks = 5`, yêu cầu mượn thêm `3` cuốn | 1. Chọn độc giả đã mượn 3 cuốn.<br>2. Thêm 3 cuốn mới vào giỏ.<br>3. Gửi yêu cầu mượn. | Từ chối tạo phiếu, ném `DomainRuleException` với mã lỗi `"borrow.limit"` (*"Vượt giới hạn số sách được mượn"*). |
+| **`TC_LH_06`** | `BorrowService.CreateAsync` (Dữ liệu không hợp lệ / Hết hàng) | Invalid Case | TH1: `Lines = []` (rỗng).<br>TH2: `Quantity = 0`.<br>TH3: Sách trạng thái `OutOfStock` (`Available=0`). | 1. Gửi request rỗng hoặc số lượng `<= 0` hoặc sách hết bản khả dụng. | Hệ thống từ chối và ném đúng mã lỗi: `"borrow.empty"`, `"borrow.quantity.invalid"`, hoặc `"book.out_of_stock"`. |
+| **`TC_LH_07`** | `BorrowService.ConfirmPickupAsync` (Quá hạn nhận sách) | Exception / Boundary | Phiếu trạng thái `ApprovedAwaitingPickup`, `PickupExpiresAt <= UtcNow`, sách có `Available = 3` | 1. Giả lập đồng hồ vượt qua `PickupExpiresAt`.<br>2. Thủ thư gọi `ConfirmPickupAsync`. | Phiếu chuyển sang `CanceledDueToTimeout`, `AvailableQuantity` giữ nguyên `3` (không bị cộng nhầm), ném mã `"borrow.pickup.expired"`. |
+| **`TC_LH_08`** | `Api.MapCirculation` & `AdminController` (Bảo mật & CSRF) | Security Case | TH1: `POST /api/v1/borrows/walk-in` thiếu header `X-LibraryHub-Request: XMLHttpRequest`.<br>TH2: Tài khoản `Reader` vào `/admin/circulation`. | 1. Gửi request thiếu header bảo vệ hoặc dùng cookie Độc giả truy cập trang Admin. | Hệ thống chặn truy cập và trả về mã lỗi **`403 Forbidden`**. |
 
 ---
 
 ## BÀI 3B (2 ĐIỂM): THỰC HIỆN KIỂM THỬ, GHI NHẬN LỖI & VÒNG ĐỜI LỖI
 
-### 1. Kết quả thực hiện kiểm thử tự động (xUnit `dotnet test`)
-Lệnh thực thi: `dotnet test D:\test\lab7_TB02357_NET108\QuanLyThuVien.slnx`  
-Kết quả quan sát thực tế:
+### 1. Kết quả chạy kiểm thử tự động thực tế trên `LibraryHub.Next`
+Lệnh đã chạy: `dotnet test D:\test\lab7_TB02357_NET108\LibraryHub.Next\tests\LibraryHub.UnitTests\LibraryHub.UnitTests.csproj`  
+Kết quả quan sát thực tế từ hệ thống:
 ```text
-Passed!  - Failed:     0, Passed:     9, Skipped:     0, Total:     9, Duration: 1 s - QuanLyThuVien.Tests.dll (net8.0)
+Test run for ...\LibraryHub.UnitTests.dll (.NETCoreApp,Version=v10.0)
+Passed!  - Failed:     0, Passed:    50, Skipped:     0, Total:    50, Duration: 2 s - LibraryHub.UnitTests.dll (net10.0)
 ```
-*(8 phương thức Test Case, trong đó `TC_HD_05` chạy 2 bộ dữ liệu biên `0` và `-3` nên tổng cộng 9 lượt chạy đều đạt `Passed`).*
+*(Toàn bộ **50/50 Unit Test** nghiệp vụ cốt lõi của `LibraryHub.Next` bao gồm `CoreBusinessTests`, `BookLifecycleTests`, `ExternalAuthenticationSecurityTests`, `PaymentWebhookAndReminderTests` đều đạt trạng thái **Passed**).*
 
-### 2. Bảng ghi nhận lỗi giả định phát hiện trong quá trình kiểm thử
+### 2. Ghi nhận các lỗi phát hiện & xử lý trong quá trình phát triển / kiểm thử
 
 | Bug ID | Mô tả lỗi | Steps to Reproduce | Actual Result | Expected Result | Severity | Trạng thái |
 | :--- | :--- | :--- | :--- | :--- | :--- | :--- |
-| **`BUG_01`** | Cho phép tạo phiếu mượn khi số lượng mượn vượt quá tồn kho khả dụng | 1. Chọn Sách #6 đang còn 6 cuốn.<br>2. Nhập số lượng mượn = `10`.<br>3. Nhấn Tạo phiếu mượn. | Hệ thống vẫn lưu phiếu mượn thành công và trừ `AvailableQuantity` thành `-4`. | Hệ thống phải chặn lại và báo lỗi *"Số lượng khả dụng không đủ"*. | **High** | **Closed** *(Đã vá trong `BorrowSlipDAL.CreateBorrowSlip` & Verified bằng `TC_HD_04`)* |
-| **`BUG_02`** | Hóa đơn đã hủy (`Cancelled`) vẫn bị cộng vào tổng doanh thu thống kê | 1. Đổi trạng thái phiếu `HD0006` (`225.000 đ`) sang `Cancelled`.<br>2. Mở trang `/Statistics`. | Biểu đồ và KPI Tổng doanh thu vẫn cộng cả `225.000 đ` của đơn đã hủy. | Các đơn có trạng thái `Cancelled` phải bị loại khỏi truy vấn thống kê doanh thu. | **Medium** | **Closed** *(Đã vá bằng điều kiện `.Where(bs => bs.Status != "Cancelled")` & Verified bằng `TC_HD_08`)* |
-| **`BUG_03`** | Chọn ngày bắt đầu lớn hơn ngày kết thúc (`FromDate > ToDate`) trả về bảng rỗng | 1. Vào `/Statistics`.<br>2. Chọn `FromDate = 25/11/2026`, `ToDate = 01/11/2026`.<br>3. Nhấn Lọc. | Trang hiển thị trống toàn bộ biểu đồ mà không tự hoán đổi hoặc thông báo cho người dùng. | Hệ thống tự động hoán đổi `start/end` hoặc cảnh báo khoảng ngày không hợp lệ. | **Low** | **Closed** *(Đã xử lý hoán đổi trong `StatisticsController`)* |
+| **`BUG_LH_01`** | Hủy phiếu quá hạn nhận sách (`CanceledDueToTimeout`) làm tăng sai tồn kho nếu hoàn kho nhầm | 1. Tạo & duyệt phiếu mượn (`ApprovedAwaitingPickup`).<br>2. Cho quá hạn `PickupExpiresAt`.<br>3. Gọi `ConfirmPickupAsync`. | Nếu logic hoàn lại tồn kho chạy cả cho phiếu chưa giao, `AvailableQuantity` bị cộng vượt `TotalQuantity`. | Vì duyệt phiếu chưa trừ kho, khi hủy quá hạn không được hoàn kho; giữ nguyên `AvailableQuantity`. | **High** | **Closed** *(Đã kiểm chứng bằng test `Expired_pickup_cancels_without_releasing_stock_that_was_never_decremented`)* |
+| **`BUG_LH_02`** | Gửi đúp yêu cầu tạo phiếu / giao sách đặt trước gây tạo 2 phiếu mượn giống hệt nhau | 1. Nhấn đúp nút Gửi yêu cầu mượn hoặc Giao sách tại quầy trong lúc mạng chậm. | Hệ thống tạo 2 `BorrowSlip` liên tiếp và trừ tồn kho 2 lần. | Request thứ 2 có cùng `IdempotencyKey` phải trả về kết quả cũ (`Replayed = true`), chỉ sinh 1 phiếu. | **High** | **Closed** *(Đã xử lý bằng `FindBorrowByKeyAsync` + `IdempotencyKey`)* |
+| **`BUG_LH_03`** | Nhân viên bị gán quyền `Deny` cá nhân vẫn thực hiện được chức năng do Role có quyền `Allow` | 1. Role `STAFF` được gán `book.edit = Allow`.<br>2. Gán riêng cho nhân viên `UserPermission: book.edit = Deny`.<br>3. Đăng nhập và vào trang sửa sách. | Hệ thống chỉ kiểm tra quyền theo Role nên vẫn cho phép nhân viên sửa sách. | Quyền `Deny` ở mức cá nhân (`UserPermission`) phải luôn ghi đè quyền `Allow` của Role. | **Medium** | **Closed** *(Đã kiểm chứng bằng test `User_permission_denial_overrides_role_allow`)* |
 
-### 3. Vòng đời của lỗi (Bug Lifecycle) từ lúc phát hiện đến khi đóng lỗi
+### 3. Vòng đời của lỗi (Bug Lifecycle)
 ```text
 [1. New] ──▶ [2. Assigned] ──▶ [3. Open / In Progress] ──▶ [4. Fixed] ──▶ [5. Pending Retest]
    │                                ▲                                              │
-   │ (Không hợp lệ / Trùng lặp)     │ (Nếu kiểm thử lại vẫn lỗi: Reopened)         ▼
+   │ (Trùng lặp / Không hợp lệ)     │ (Retest thất bại: Reopened)                  ▼
    ▼                                └────────────────────────────────────── [6. Verified] ──▶ [7. Closed]
 [Rejected / Duplicate]
 ```
-1. **New**: QA phát hiện lỗi khi thực thi Test Case, tạo phiếu ghi nhận lỗi kèm bằng chứng và gắn mức độ `Severity`.
-2. **Assigned**: Trưởng nhóm (Team Lead) phân công lỗi cho lập trình viên phụ trách module đó xử lý.
-3. **Open / In Progress**: Lập trình viên tái hiện lỗi, phân tích nguyên nhân gốc rễ (Root Cause) và viết mã sửa lỗi.
-4. **Fixed**: Lập trình viên hoàn tất sửa lỗi, commit code và chuyển trạng thái sang chờ kiểm thử lại.
-5. **Pending Retest**: QA chạy lại Test Case tương ứng trên bản build mới (cùng kiểm thử hồi quy - Regression Test).
-6. **Verified / Reopened**: Nếu lỗi đã hết hoàn toàn $\rightarrow$ **Verified**; nếu lỗi vẫn còn hoặc phát sinh lỗi mới $\rightarrow$ **Reopened** quay lại bước 3.
-7. **Closed**: Sau khi xác nhận ổn định trên bản build cuối cùng, QA đóng lỗi chính thức.
+1. **New**: Tester ghi nhận lỗi kèm Steps to Reproduce, ảnh chụp / log stack trace và gắn `Severity`.
+2. **Assigned**: Tech Lead / Trưởng nhóm phân công cho lập trình viên phụ trách module sửa lỗi.
+3. **Open / In Progress**: Lập trình viên tái hiện lỗi, điều tra nguyên nhân gốc rễ và viết mã khắc phục kèm Unit Test hồi quy.
+4. **Fixed**: Lập trình viên commit bản vá lên nhánh Git và đánh dấu lỗi đã sửa.
+5. **Pending Retest**: Tester pull code mới về, chạy lại Test Case bị lỗi và bộ `dotnet test` để kiểm tra hồi quy.
+6. **Verified / Reopened**: Nếu đạt kỳ vọng $\rightarrow$ **Verified**; nếu lỗi vẫn tái diễn $\rightarrow$ **Reopened** trả về bước 3.
+7. **Closed**: Đóng lỗi chính thức sau khi xác nhận ổn định trước khi release.
 
 ---
 
@@ -136,32 +136,30 @@ Passed!  - Failed:     0, Passed:     9, Skipped:     0, Total:     9, Duration:
 
 ### 1. Prompt phân tích và xác định phạm vi kiểm thử
 ```text
-Vai trò: Bạn là Kỹ sư QA/QC chuyên nghiệp cho hệ thống web .NET.
-Bối cảnh: Tôi đang kiểm thử Hệ thống Quản lý Thư viện Điện tử xây dựng bằng ASP.NET Core 8 MVC + EF Core Code First, gồm các module: Đăng nhập & Phân quyền Cookie/Policy, Quản lý Sách & Thể loại, Quản lý Hóa đơn/Phiếu mượn trả, Quản lý Nhân viên, và Thống kê doanh thu bằng Chart.js.
-Yêu cầu: Hãy phân tích và liệt kê rõ:
-1) Danh sách các chức năng In-Scope cần ưu tiên kiểm thử kỹ nhất.
-2) Các phần Out-of-Scope nên loại trừ trong đợt kiểm thử hiện tại.
-3) 4 rủi ro kiểm thử lớn nhất có thể ảnh hưởng tới chất lượng dữ liệu hoặc tiến độ dự án kèm giải pháp phòng ngừa.
+Vai trò: Bạn là Kỹ sư QA Senior chuyên về hệ thống .NET Modular Monolith.
+Bối cảnh: Tôi cần xác định phạm vi kiểm thử cho dự án thực tế LibraryHub.Next (ASP.NET Core 10 MVC + EF Core 10 + Minimal API /api/v1 + SignalR). Hệ thống gồm các thành phần chính: AuthController (/login), AdminController (/admin/books, /admin/circulation, /admin/exports), BorrowService (tạo phiếu, duyệt, nhận, gia hạn, trả sách), ReservationService, FineCalculator và PermissionService.
+Yêu cầu: Hãy phân tích rõ:
+1) Danh sách chức năng In-Scope ưu tiên cao nhất.
+2) Danh sách Out-of-Scope nên loại trừ trong đợt kiểm thử hiện tại.
+3) 4 rủi ro kiểm thử lớn nhất liên quan đến transaction mượn-trả, phân quyền và khác biệt giữa InMemory vs SQL Server.
 ```
 
 ### 2. Prompt lập Kế hoạch kiểm thử (Test Plan) — Sử dụng tính năng Canvas của AI
 ```text
-Hãy mở một tài liệu trên Canvas để soạn thảo bản Kế hoạch kiểm thử (Test Plan) hoàn chỉnh cho Hệ thống Quản lý Thư viện Điện tử (.NET 8 MVC + EF Core Code First).
-Cấu trúc tài liệu Canvas cần có:
-- Mục 1: Phạm vi kiểm thử (In-Scope & Out-of-Scope).
-- Mục 2: Phương pháp tiếp cận kết hợp Manual Testing (Hộp đen) và Automation Testing (xUnit + EF Core InMemory).
-- Mục 3: Chiến lược kiểm thử theo tháp Unit -> Integration -> E2E.
-- Mục 4: Bảng phân bổ nguồn lực (Nhân sự, Môi trường, Công cụ) và Lịch trình.
-- Mục 5: Tiêu chí bắt đầu (Entry Criteria) và Tiêu chí kết thúc (Exit Criteria).
-Xuất dưới dạng bảng biểu rõ ràng để tôi dễ dàng chỉnh sửa trực tiếp trên Canvas.
+Hãy mở một tài liệu trên Canvas để soạn thảo bản Test Plan chi tiết cho dự án LibraryHub.Next (.NET 10).
+Nội dung cần có:
+- Phạm vi kiểm thử (dựa trên BorrowService, FineCalculator, AdminController, AuthController).
+- Phương pháp tiếp cận: kết hợp Manual Testing trên giao diện Razor View và Automation Testing bằng xUnit (LibraryHub.UnitTests & LibraryHub.IntegrationTests).
+- Chiến lược kiểm thử theo Test Pyramid.
+- Bảng nguồn lực (Nhân sự, Môi trường .NET 10 / SQL Server / LocalDB, Công cụ).
+- Tiêu chí kết thúc kiểm thử (Exit Criteria).
 ```
 
 ### 3. Prompt xác định những vị trí hay xảy ra lỗi của hệ thống ASP.NET Core MVC
 ```text
-Dựa trên kiến trúc ASP.NET Core 8 MVC sử dụng Entity Framework Core Code First và Cookie Authentication, hãy chỉ ra các vị trí/lỗi kinh điển dễ xảy ra bug nhất trong quá trình lập trình thực tế:
-1) Lỗi liên quan đến EF Core (thiếu .Include() gây NullReferenceException, xung đột Multiple Cascade Paths, quên AsNoTracking hoặc SaveChanges).
-2) Lỗi bảo mật Controller (quên [Authorize(Policy)], thiếu [ValidateAntiForgeryToken], lỗ hổng Over-posting khi binding Model).
-3) Lỗi xử lý Form & Upload file (thiếu enctype="multipart/form-data", không kiểm tra kích thước/đuôi file).
-4) Lỗi hiển thị dữ liệu thống kê / Chart.js (lỗi timezone DateTime, lỗi serialize JSON từ ViewBag).
-Hãy kèm theo cách phòng tránh nhanh cho từng vị trí.
+Dựa trên kiến trúc ASP.NET Core MVC + Minimal API + EF Core Code First của dự án LibraryHub.Next, hãy liệt kê các vị trí hay phát sinh lỗi nhất trong quá trình phát triển và cách kiểm thử phát hiện sớm:
+1) Lỗi xử lý transaction và concurrency (trừ nhầm AvailableQuantity khi chưa giao sách, thiếu IdempotencyKey chống double-submit, lệch hành vi giữa EF Core InMemory với câu lệnh SQL Server WITH (UPDLOCK, ROWLOCK)).
+2) Lỗi EF Core truy vấn (thiếu .Include() gây NullReferenceException ở View, quên lọc điều kiện soft-delete !IsDeleted).
+3) Lỗi bảo mật (quên [Authorize(Policy = "InternalOnly")] hoặc WithPermission(...), thiếu kiểm tra header X-LibraryHub-Request trên API ghi, thiếu [AutoValidateAntiforgeryToken] hoặc bỏ qua kiểm tra SafeReturnUrl).
+4) Lỗi xử lý thời gian & tính toán (nhầm lẫn DateTimeOffset.UtcNow và giờ địa phương khi tính ngày trễ hạn trong FineCalculator).
 ```

@@ -1,0 +1,5 @@
+﻿# GitHub Linguist language overrides
+*.cshtml linguist-language=C#
+src/LibraryHub.Web/wwwroot/lib/** linguist-vendored
+*.Designer.cs linguist-generated
+database/*.sql linguist-vendored

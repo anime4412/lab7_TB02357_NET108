@@ -1,0 +1,14 @@
+﻿bin/
+obj/
+.vs/
+*.user
+appsettings.Development.json
+TestResults/
+coverage/
+work/
+migration-data/
+src/LibraryHub.Web/wwwroot/uploads/*
+!src/LibraryHub.Web/wwwroot/uploads/.gitkeep
+
+!src/LibraryHub.Web/wwwroot/uploads/*.jpg
+

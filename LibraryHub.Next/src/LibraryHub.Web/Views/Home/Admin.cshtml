@@ -1,0 +1,161 @@
+@model AdminDashboard
+@using System.Text.Json
+@{
+    ViewData["Title"] = "Quản trị";
+    ViewData["AdminSection"] = "dashboard";
+    var today = DateOnly.FromDateTime(DateTime.Now);
+    var jsonOpts = new JsonSerializerOptions(JsonSerializerDefaults.Web);
+    var analyticsJson = JsonSerializer.Serialize(new
+    {
+        trend = Model.Trend,
+        categories = Model.CategoryShares,
+        fines = Model.FineBreakdown,
+        inventory = Model.InventoryHealth
+    }, jsonOpts);
+}
+<div class="admin-shell">
+    <partial name="_AdminNav" />
+    <section class="admin-main">
+        <div class="admin-heading">
+            <div>
+                <span class="eyebrow">Trung tâm vận hành</span>
+                <h1>Bảng điều khiển thư viện</h1>
+                <p>Dữ liệu tổng hợp trực tiếp từ hệ thống · Kỳ phân tích @Model.FromDate.ToString("dd/MM/yyyy") – @Model.ToDate.ToString("dd/MM/yyyy").</p>
+            </div>
+            <div class="action-row">
+                <a class="button button-small button-secondary" href="/admin/audit-logs">Nhật ký kiểm toán</a>
+                <a class="button" href="/admin/circulation">Xử lý phiếu mượn</a>
+            </div>
+        </div>
+
+        <form class="panel analytics-filter-bar" method="get" action="/admin">
+            <div class="analytics-presets">
+                <span class="analytics-presets-label">Khoảng thời gian:</span>
+                <a class="quick-chip @(Model.ToDate == today && Model.FromDate == today.AddDays(-6) ? "active" : "")"
+                   href="/admin?from=@today.AddDays(-6).ToString("yyyy-MM-dd")&to=@today.ToString("yyyy-MM-dd")">7 ngày</a>
+                <a class="quick-chip @(Model.ToDate == today && Model.FromDate == today.AddDays(-29) ? "active" : "")"
+                   href="/admin?from=@today.AddDays(-29).ToString("yyyy-MM-dd")&to=@today.ToString("yyyy-MM-dd")">30 ngày</a>
+                <a class="quick-chip @(Model.ToDate == today && Model.FromDate == today.AddDays(-89) ? "active" : "")"
+                   href="/admin?from=@today.AddDays(-89).ToString("yyyy-MM-dd")&to=@today.ToString("yyyy-MM-dd")">90 ngày</a>
+                <a class="quick-chip @(Model.ToDate == today && Model.FromDate == new DateOnly(today.Year, 1, 1) ? "active" : "")"
+                   href="/admin?from=@(new DateOnly(today.Year, 1, 1).ToString("yyyy-MM-dd"))&to=@today.ToString("yyyy-MM-dd")">Năm nay</a>
+            </div>
+            <div class="analytics-date-inputs">
+                <label>Từ ngày <input type="date" name="from" value="@Model.FromDate.ToString("yyyy-MM-dd")" /></label>
+                <label>Đến ngày <input type="date" name="to" value="@Model.ToDate.ToString("yyyy-MM-dd")" /></label>
+                <button class="button button-small" type="submit">Lọc thống kê</button>
+            </div>
+        </form>
+
+        <div class="metric-grid admin-metrics">
+            <div class="metric"><span>Đầu sách</span><strong>@Model.Books</strong><small>trong danh mục · @Model.InventoryHealth.Available sẵn sàng</small></div>
+            <div class="metric"><span>Độc giả</span><strong>@Model.Readers</strong><small>+@Model.PeriodNewReaders mới trong kỳ</small></div>
+            <div class="metric"><span>Đang mượn</span><strong>@Model.Borrowing</strong><small>@Model.PeriodBorrows mượn · @Model.PeriodReturns trả trong kỳ</small></div>
+            <div class="metric warning"><span>Phạt còn nợ</span><strong>@Model.OpenFines.ToString("N0")đ</strong><small>Đã thu @Model.PeriodFineCollected.ToString("N0")đ trong kỳ</small></div>
+        </div>
+
+        <section class="analytics-charts-grid">
+            <div class="panel chart-card chart-card-wide">
+                <div class="panel-head">
+                    <div>
+                        <span class="eyebrow">Lưu thông theo thời gian</span>
+                        <h2>Xu hướng phiếu mượn &amp; hoàn trả</h2>
+                    </div>
+                    <div class="chart-legend">
+                        <span class="legend-item"><i class="legend-swatch swatch-borrow"></i>Lượt mượn (@Model.PeriodBorrows)</span>
+                        <span class="legend-item"><i class="legend-swatch swatch-return"></i>Lượt trả (@Model.PeriodReturns)</span>
+                    </div>
+                </div>
+                <div id="chart-circulation-trend" class="chart-host chart-host-tall" aria-label="Biểu đồ xu hướng mượn và trả"></div>
+            </div>
+
+            <div class="panel chart-card">
+                <div class="panel-head">
+                    <div>
+                        <span class="eyebrow">Cơ cấu nhu cầu</span>
+                        <h2>Tỷ trọng thể loại mượn nhiều</h2>
+                    </div>
+                </div>
+                <div id="chart-category-donut" class="chart-host" aria-label="Biểu đồ tròn thể loại mượn nhiều"></div>
+            </div>
+
+            <div class="panel chart-card">
+                <div class="panel-head">
+                    <div>
+                        <span class="eyebrow">Tài chính phạt</span>
+                        <h2>Phân bổ tiền phạt theo loại</h2>
+                    </div>
+                    <a href="/admin/exports/fines.csv">Xuất CSV →</a>
+                </div>
+                <div id="chart-fine-breakdown" class="chart-host" aria-label="Biểu đồ tiền phạt theo loại"></div>
+            </div>
+
+            <div class="panel chart-card">
+                <div class="panel-head">
+                    <div>
+                        <span class="eyebrow">Kho sách</span>
+                        <h2>Sức khỏe tồn kho hiện tại</h2>
+                    </div>
+                    <a href="/admin/books">Quản lý kho →</a>
+                </div>
+                <div id="chart-inventory-health" class="chart-host" aria-label="Tình trạng kho sách"></div>
+            </div>
+        </section>
+
+        <div class="admin-grid" style="margin-top:1.2rem">
+            <div class="panel"><div class="panel-head"><h2>Phiếu mới nhất</h2><a href="/admin/circulation">Quản lý →</a></div>
+                @foreach(var item in Model.Recent){<div class="loan-row"><div><strong>@item.Code</strong><span>@item.Reader?.FullName · @item.TotalBooks cuốn · @(item.RequestedAt.ToLocalTime().ToString("dd/MM HH:mm"))</span></div><span class="status">@item.Status.ToVietnamese()</span></div>}
+                @if (Model.Recent.Count == 0) { <p class="empty-inline">Chưa có phiếu mượn.</p> }
+            </div>
+            <div class="panel attention"><span class="eyebrow">Cần chú ý</span><h2>@(Model.PendingApproval + Model.PendingExtension + Model.OpenTickets) việc đang chờ</h2>
+                <ul><li><strong>@Model.PendingApproval</strong> phiếu chờ duyệt</li><li><strong>@Model.PendingExtension</strong> yêu cầu gia hạn</li><li><strong>@Model.OpenTickets</strong> yêu cầu hỗ trợ đang mở</li><li><strong>@Model.ActiveReservations</strong> đặt trước hoạt động</li></ul>
+            </div>
+        </div>
+        <div class="admin-grid dashboard-rankings">
+            <div class="panel"><div class="panel-head"><h2>Sách mượn nhiều</h2></div>
+                @foreach (var row in Model.TopBooks) { <div class="rank-row"><a href="/books/@row.BookId">@row.Title</a><strong>@row.Borrowed</strong></div> }
+                @if (Model.TopBooks.Count == 0) { <p class="empty-inline">Chưa có dữ liệu lượt mượn sách.</p> }
+            </div>
+            <div class="panel"><div class="panel-head"><h2>Độc giả tích cực</h2></div>
+                @foreach (var row in Model.TopReaders) { <div class="rank-row"><span>@row.FullName</span><strong>@row.BorrowCount</strong></div> }
+                @if (Model.TopReaders.Count == 0) { <p class="empty-inline">Chưa có dữ liệu độc giả mượn sách.</p> }
+            </div>
+        </div>
+        @if (User.IsInRole("Administrator"))
+        {
+            <section class="panel portal-section admin-broadcast-card" style="margin-top:1.2rem">
+                <div class="panel-head"><div><span class="eyebrow">Thông báo hàng loạt</span><h2>Phát thông báo tới toàn bộ độc giả</h2></div></div>
+                <div id="broadcast-message" class="alert" hidden></div>
+                <form id="broadcast-form" class="admin-form form-grid broadcast-form-grid">
+                    <label>Tiêu đề thông báo<input name="title" required maxlength="160" placeholder="VD: Thông báo lịch phục vụ lễ" /></label>
+                    <label>Liên kết đích (tùy chọn)<input name="link" maxlength="300" placeholder="/#catalog hoặc /help" /></label>
+                    <label class="span-2">Nội dung<textarea name="message" rows="2" required maxlength="1000" placeholder="Nhập nội dung gửi tới toàn bộ tài khoản độc giả..."></textarea></label>
+                    <div class="span-2"><button class="button button-small" type="submit">Gửi thông báo toàn hệ thống</button></div>
+                </form>
+            </section>
+            <script>
+              document.querySelector("#broadcast-form")?.addEventListener("submit", async (e) => {
+                e.preventDefault();
+                const form = e.currentTarget;
+                const btn = form.querySelector("[type=submit]");
+                const msg = document.querySelector("#broadcast-message");
+                if (!LibraryHub.setBusy(btn, true)) return;
+                try {
+                  const res = await LibraryHub.request("/api/v1/notifications/broadcast", {
+                    method: "POST",
+                    body: JSON.stringify(LibraryHub.formBody(form))
+                  });
+                  form.reset();
+                  LibraryHub.message(msg, `Đã phát thông báo tới ${res?.recipients ?? 0} độc giả.`);
+                } catch (err) {
+                  LibraryHub.message(msg, err.message, true);
+                } finally {
+                  LibraryHub.setBusy(btn, false);
+                }
+              });
+            </script>
+        }
+    </section>
+</div>
+<script id="admin-analytics-data" type="application/json">@Html.Raw(analyticsJson)</script>
+@section Scripts { <script src="~/js/admin-analytics.js" asp-append-version="true"></script> }

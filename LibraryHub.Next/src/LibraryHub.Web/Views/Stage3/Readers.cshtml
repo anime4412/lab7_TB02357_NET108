@@ -1,0 +1,127 @@
+@model AdminReadersViewModel
+@{
+    ViewData["Title"] = "Quản lý độc giả";
+    ViewData["AdminSection"] = "readers";
+    var isAdmin = User.IsInRole("Administrator");
+}
+<div class="admin-shell"><partial name="_AdminNav" /><section class="admin-main">
+    <div class="admin-heading">
+        <div>
+            <span class="eyebrow">Tài khoản độc giả</span>
+            <h1>Quản lý độc giả</h1>
+            <p>@Model.Readers.Total hồ sơ khớp bộ lọc.</p>
+        </div>
+        <a class="button button-secondary" href="/admin/exports/readers.csv">Xuất CSV</a>
+    </div>
+    <div id="admin-message" class="alert" hidden></div>
+    <div class="panel table-panel">
+        <form class="table-tools filter-form" method="get">
+            <input name="q" value="@Model.Query" placeholder="Tên, email hoặc mã độc giả" />
+            <select name="type" aria-label="Lọc loại độc giả">
+                <option value="">Mọi loại độc giả</option>
+                @foreach (var type in Enum.GetValues<ReaderType>())
+                {
+                    if (Model.Type == type) { <option value="@((int)type)" selected>@type.ToVietnamese()</option> }
+                    else { <option value="@((int)type)">@type.ToVietnamese()</option> }
+                }
+            </select>
+            <select name="verified" aria-label="Lọc trạng thái xác minh">
+                <option value="">Mọi trạng thái xác minh</option>
+                @if (Model.Verified == true) { <option value="true" selected>Đã xác minh</option> } else { <option value="true">Đã xác minh</option> }
+                @if (Model.Verified == false) { <option value="false" selected>Chưa xác minh</option> } else { <option value="false">Chưa xác minh</option> }
+            </select>
+            <button class="button button-small" type="submit">Tìm kiếm</button>
+        </form>
+        <div class="data-table-wrap"><table class="data-table readers-table"><thead><tr><th>Độc giả</th><th>Liên hệ</th><th>Loại</th><th>Thẻ</th><th>Trạng thái</th><th class="actions-heading">Thao tác</th></tr></thead><tbody>
+    @foreach(var reader in Model.Readers.Items)
+    {
+        var isLocked = Model.LockedAccounts is not null && Model.LockedAccounts.GetValueOrDefault(reader.UserAccountId);
+        <tr>
+            <td data-label="Độc giả"><strong>@reader.FullName</strong><small>@reader.ReaderCode</small></td>
+            <td data-label="Liên hệ" class="cell-stack"><span>@reader.Email</span><small>@(string.IsNullOrWhiteSpace(reader.Phone) ? "Chưa có SĐT" : reader.Phone)</small></td>
+            <td data-label="Loại" class="nowrap-cell">@reader.Type.ToVietnamese()</td>
+            <td data-label="Thẻ" class="cell-stack"><span>@reader.ExpiresOn.ToString("dd/MM/yyyy")</span><small>Tối đa @reader.MaxBorrowBooks sách</small></td>
+            <td data-label="Trạng thái" class="cell-stack">
+                <span class="status @(reader.IsVerified ? "status-verified" : "status-unverified")">@(reader.IsVerified ? "Đã xác minh" : "Chưa xác minh")</span>
+                @if (isLocked)
+                {
+                    <span class="status status-locked">Đã khóa tài khoản</span>
+                }
+            </td>
+            <td data-label="Thao tác" class="row-actions">
+                <button class="button button-small button-secondary edit-reader" type="button"
+                    data-id="@reader.Id" data-full-name="@reader.FullName" data-date-of-birth="@reader.DateOfBirth?.ToString("yyyy-MM-dd")"
+                    data-phone="@reader.Phone" data-address="@reader.Address" data-identity-number="@reader.IdentityNumber"
+                    data-expires-on="@reader.ExpiresOn.ToString("yyyy-MM-dd")" data-max-borrow-books="@reader.MaxBorrowBooks"
+                    data-type="@((int)reader.Type)" data-gender="@((int)reader.Gender)" data-is-verified="@reader.IsVerified.ToString().ToLowerInvariant()"
+                    data-comment-lock-mode="@((int)reader.CommentLockMode)" data-comment-blocked-until="@reader.CommentBlockedUntil?.ToString("yyyy-MM-ddTHH:mm")"
+                    data-bio="@reader.Bio" data-active-badge="@reader.ActiveBadge" data-avatar-path="@reader.AvatarPath"
+                    data-cover-image-path="@reader.CoverImagePath" data-background-path="@reader.FullPageBackgroundPath">Sửa hồ sơ</button>
+                @if (isAdmin)
+                {
+                    if (isLocked)
+                    {
+                        <button class="button button-small unlock-reader" type="button" data-id="@reader.Id" data-name="@reader.FullName (@reader.ReaderCode)">Mở khóa</button>
+                    }
+                    else
+                    {
+                        <button class="button button-small danger-button lock-reader" type="button" data-id="@reader.Id" data-name="@reader.FullName (@reader.ReaderCode)">Khóa tài khoản</button>
+                    }
+                }
+            </td>
+        </tr>
+    }
+    @if (Model.Readers.Items.Count == 0)
+    {
+        <tr><td colspan="6"><p class="empty-inline">Không tìm thấy độc giả phù hợp với bộ lọc hiện tại.</p></td></tr>
+    }
+    </tbody></table></div></div>
+    <partial name="_Pager" model="@(new PagerModel(Model.Readers.Page, Model.Readers.TotalPages, Context.Request.QueryString.Value ?? ""))" />
+</section></div>
+
+<dialog id="reader-modal" class="library-dialog admin-modal admin-modal-wide" aria-labelledby="reader-modal-title">
+    <form id="reader-form" class="dialog-card admin-form form-grid">
+        <input name="id" type="hidden" />
+        <div class="panel-head span-2">
+            <h2 id="reader-modal-title">Cập nhật hồ sơ độc giả</h2>
+            <button class="icon-button dialog-cancel" type="button" aria-label="Đóng">×</button>
+        </div>
+        <div id="reader-modal-error" class="alert alert-error span-2" hidden></div>
+        <label>Họ tên<input name="fullName" required /></label><label>Ngày sinh<input name="dateOfBirth" type="date" /></label>
+        <label>Số điện thoại<input name="phone" /></label><label>CCCD/CMND<input name="identityNumber" /></label>
+        <label class="span-2">Địa chỉ<input name="address" /></label>
+        <label>Ngày hết hạn<input name="expiresOn" type="date" required /></label><label>Giới hạn sách mượn<input name="maxBorrowBooks" type="number" min="1" max="100" required /></label>
+        <label>Loại độc giả<select name="type" asp-items="Html.GetEnumSelectList<ReaderType>()"></select></label>
+        <label>Giới tính<select name="gender" asp-items="Html.GetEnumSelectList<Gender>()"></select></label>
+        <label class="check-row"><input name="isVerified" type="checkbox" /> Đã xác minh</label>
+        <label>Khóa bình luận<select name="commentLockMode" asp-items="Html.GetEnumSelectList<CommentLockMode>()"></select></label>
+        <label>Khóa đến<input name="commentBlockedUntil" type="datetime-local" /></label>
+        <label class="span-2">Giới thiệu<textarea name="bio" maxlength="1000"></textarea></label>
+        <label>Badge hiển thị<input name="activeBadge" /></label><label>Ảnh đại diện<input name="avatarPath" /></label>
+        <label>Ảnh cover<input name="coverImagePath" /></label><label>Nền trang cá nhân<input name="backgroundPath" /></label>
+        <div class="span-2 dialog-actions">
+            <button class="button button-secondary dialog-cancel" id="cancel-reader" type="button">Hủy</button>
+            <button class="button" type="submit">Lưu thay đổi</button>
+        </div>
+    </form>
+</dialog>
+
+<dialog id="lock-reader-modal" class="library-dialog admin-modal" aria-labelledby="lock-reader-title">
+    <form id="lock-reader-form" class="dialog-card admin-form">
+        <input name="id" type="hidden" />
+        <div class="panel-head">
+            <h2 id="lock-reader-title">Khóa tài khoản độc giả</h2>
+            <button class="icon-button dialog-cancel" type="button" aria-label="Đóng">×</button>
+        </div>
+        <p id="lock-reader-desc"></p>
+        <label>Lý do khóa tài khoản
+            <textarea name="reason" rows="3" maxlength="300" placeholder="VD: Vi phạm nội quy thư viện hoặc quá hạn lâu ngày không hoàn trả sách..." required></textarea>
+        </label>
+        <div class="dialog-actions">
+            <button class="button button-secondary dialog-cancel" type="button">Hủy</button>
+            <button class="button danger-button" type="submit">Xác nhận khóa tài khoản</button>
+        </div>
+    </form>
+</dialog>
+
+@section Scripts { <script src="~/js/admin-readers.js" asp-append-version="true"></script> }

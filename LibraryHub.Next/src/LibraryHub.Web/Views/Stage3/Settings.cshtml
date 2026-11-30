@@ -1,0 +1,285 @@
+@model AdminSettingsViewModel
+@{
+    ViewData["Title"] = "Cấu hình nghiệp vụ & Tự động hóa";
+    ViewData["AdminSection"] = "settings";
+    var settings = Model.Settings;
+    var origin = $"{Context.Request.Scheme}://{Context.Request.Host}";
+    var firstFine = Model.OpenFines.FirstOrDefault();
+    var defaultSimAmount = firstFine is not null ? Math.Max(1000m, firstFine.Amount - firstFine.PaidAmount).ToString("0") : "10000";
+    var defaultSimContent = firstFine is not null ? $"THANHTOAN {firstFine.Code}" : "THANHTOAN FN-20261128-TEST";
+}
+<div class="admin-shell">
+    <partial name="_AdminNav" />
+    <section class="admin-main">
+        <div class="admin-heading">
+            <div>
+                <span class="eyebrow">Quy tắc động &amp; Tự động hóa</span>
+                <h1>Cấu hình, Webhook VietQR &amp; Email nhắc hạn</h1>
+                <p>Thiết lập tham số mượn trả, theo dõi đối soát chuyển khoản VietQR tự động (SePay / Casso) và gửi email nhắc hạn trả sách.</p>
+            </div>
+        </div>
+
+        <div id="admin-message" class="alert" hidden></div>
+
+        <form id="settings-form" class="panel admin-form form-grid">
+            <div class="panel-head span-2">
+                <div>
+                    <span class="eyebrow">Quy tắc thư viện</span>
+                    <h2>Tham số mượn trả &amp; Lịch nhắc Email</h2>
+                </div>
+            </div>
+            <label>Số ngày gia hạn tối đa<input name="maxExtensionDays" type="number" min="1" max="60" value="@settings.MaxExtensionDays" required /></label>
+            <label>Số lần gia hạn tối đa<input name="maxExtensionCount" type="number" min="0" max="10" value="@settings.MaxExtensionCount" required /></label>
+            <label>Tiền phạt mỗi ngày trễ (đ)<input name="lateFeePerDay" type="number" min="0" max="10000000" value="@settings.LateFeePerDay.ToString("0")" required /></label>
+            <label>Số sách mượn tối đa<input name="maxBorrowBooks" type="number" min="1" max="100" value="@settings.MaxBorrowBooks" required /></label>
+            <label>Thời hạn mượn mặc định (ngày)<input name="borrowPeriodDays" type="number" min="1" max="365" value="@settings.BorrowPeriodDays" required /></label>
+            <label>Thời gian đến lấy sách (ngày)<input name="pickupWindowDays" type="number" min="1" max="30" value="@settings.PickupWindowDays" required /></label>
+            <label>Nhắc trước hạn trả (giờ)<input name="dueSoonReminderHours" type="number" min="1" max="168" value="@settings.DueSoonReminderHours" required /></label>
+            <label>Chu kỳ nhắc lại quá hạn (ngày)<input name="overdueReminderIntervalDays" type="number" min="1" max="30" value="@settings.OverdueReminderIntervalDays" required /></label>
+            <label class="check-row span-2">
+                <input name="enableAutoEmailReminders" type="checkbox" @(settings.EnableAutoEmailReminders ? "checked" : null) />
+                Bật tự động gửi Email nhắc sắp đến hạn / quá hạn trả sách mỗi 5 phút
+            </label>
+            <div class="span-2"><button class="button" type="submit">Lưu cấu hình</button></div>
+        </form>
+
+        <section id="vietqr-webhook" class="panel automation-panel">
+            <div class="panel-head">
+                <div>
+                    <span class="eyebrow">Thanh toán tự động 24/7</span>
+                    <h2>Đối soát chuyển khoản VietQR (Webhook SePay / Casso)</h2>
+                </div>
+                <span class="status @(Model.WebhookApiKeyConfigured ? "" : "status-pendingapproval")">
+                    @(Model.WebhookApiKeyConfigured ? "Đã cấu hình Webhook API Key" : "Chưa đặt Webhook API Key (chỉ chạy giả lập nội bộ)")
+                </span>
+            </div>
+
+            <div class="automation-meta-grid">
+                <div class="automation-meta-card">
+                    <div class="vietqr-beneficiary-wrap">
+                        <div class="vietqr-beneficiary-info">
+                            <strong>Tài khoản thụ hưởng VietQR</strong>
+                            <span>@Model.VietQr.BankName · BIN <code>@Model.VietQr.BankBin</code></span>
+                            <span>STK: <code>@Model.VietQr.AccountNumber</code> · @Model.VietQr.AccountName</span>
+                        </div>
+                        @if (!string.IsNullOrWhiteSpace(Model.VietQr.StaticQrImagePath))
+                        {
+                            <a href="@Model.VietQr.StaticQrImagePath" target="_blank" rel="noopener noreferrer" title="Xem ảnh mã QR thanh toán đầy đủ">
+                                <img class="vietqr-settings-thumb" src="@Model.VietQr.StaticQrImagePath" alt="Mã QR BIDV @Model.VietQr.AccountNumber" />
+                            </a>
+                        }
+                    </div>
+                </div>
+                <div class="automation-meta-card">
+                    <strong>Endpoint SePay (Header: <code>Authorization: Apikey &lt;key&gt;</code>)</strong>
+                    <div class="endpoint-copy-row">
+                        <code>@origin/webhooks/sepay</code>
+                        <button class="copy-chip" type="button" data-copy="@origin/webhooks/sepay">Sao chép</button>
+                    </div>
+                </div>
+                <div class="automation-meta-card">
+                    <strong>Endpoint Casso (Header: <code>secure-token: &lt;key&gt;</code>)</strong>
+                    <div class="endpoint-copy-row">
+                        <code>@origin/webhooks/casso</code>
+                        <button class="copy-chip" type="button" data-copy="@origin/webhooks/casso">Sao chép</button>
+                    </div>
+                </div>
+            </div>
+
+            <form id="webhook-simulate-form" class="admin-form form-grid automation-subform">
+                <div class="span-2">
+                    <strong>Giả lập Webhook ngân hàng báo có (Test đối soát tức thì)</strong>
+                    <small class="form-hint">Hệ thống tự động trích xuất mã <code>FN-...</code> từ nội dung chuyển khoản, tất toán khoản phạt, ghi nhật ký kiểm toán và gửi biên nhận cho độc giả.</small>
+                </div>
+                <label>Cổng đối soát
+                    <select name="provider">
+                        <option value="SePay">SePay (Webhook chuẩn NAPAS)</option>
+                        <option value="Casso">Casso (Batch Data Hook)</option>
+                    </select>
+                </label>
+                <label>Chọn nhanh khoản phạt đang nợ
+                    <select id="sim-fine-picker">
+                        <option value="">-- Nhập thủ công bên dưới hoặc chọn khoản phạt --</option>
+                        @foreach (var fine in Model.OpenFines)
+                        {
+                            var remaining = Math.Max(0m, fine.Amount - fine.PaidAmount);
+                            var readerName = Model.ReadersById.TryGetValue(fine.ReaderId, out var r) ? r.FullName : $"Độc giả #{fine.ReaderId}";
+                            <option value="@fine.Id" data-code="@fine.Code" data-remaining="@remaining.ToString("0")">
+                                @fine.Code · @readerName · Nợ @remaining.ToString("N0")đ (@fine.Status.ToVietnamese())
+                            </option>
+                        }
+                    </select>
+                </label>
+                <label>Số tiền nhận (đ)<input id="sim-amount" name="amount" type="number" min="1" step="1" value="@defaultSimAmount" required /></label>
+                <label>Mã tham chiếu ngân hàng<input id="sim-ref" name="referenceCode" value="FT@(DateTime.Now.ToString("yyMMddHHmm"))SIM" placeholder="VD: FT2611280001" /></label>
+                <label class="span-2">Nội dung chuyển khoản ngân hàng nhận được<input id="sim-content" name="content" value="@defaultSimContent" placeholder="VD: NGUYEN VAN AN THANHTOAN FN-20261128-XXXX" required /></label>
+                <div class="span-2 action-row">
+                    <button class="button button-small" type="submit">Giả lập nhận tiền &amp; Đối soát ngay</button>
+                    <a class="button button-small button-secondary" href="/admin/circulation#fines">Xem danh sách khoản phạt</a>
+                </div>
+            </form>
+
+            <div class="panel-head" style="margin-top:1.15rem">
+                <h3>Nhật ký Webhook đối soát VietQR</h3>
+                <span>@Model.RecentWebhookLogs.Count giao dịch gần nhất</span>
+            </div>
+            @if (Model.RecentWebhookLogs.Count == 0)
+            {
+                <p class="empty-inline">Chưa có giao dịch Webhook nào được ghi nhận.</p>
+            }
+            else
+            {
+                <div class="data-table-wrap">
+                    <table class="data-table automation-table">
+                        <thead>
+                            <tr>
+                                <th>Thời gian</th>
+                                <th>Cổng / Mã GD</th>
+                                <th>Số tiền</th>
+                                <th>Nội dung CK</th>
+                                <th>Khoản phạt</th>
+                                <th>Kết quả đối soát</th>
+                            </tr>
+                        </thead>
+                        <tbody>
+                            @foreach (var log in Model.RecentWebhookLogs)
+                            {
+                                <tr>
+                                    <td data-label="Thời gian" class="nowrap-cell">
+                                        <strong>@log.ProcessedAt.ToLocalTime().ToString("dd/MM/yyyy")</strong>
+                                        <small>@log.ProcessedAt.ToLocalTime().ToString("HH:mm:ss")</small>
+                                    </td>
+                                    <td data-label="Cổng / Mã GD">
+                                        <strong>@log.Provider</strong>
+                                        <small>@(log.ReferenceCode ?? log.ExternalTransactionId)</small>
+                                    </td>
+                                    <td data-label="Số tiền" class="nowrap-cell"><strong>@log.Amount.ToString("N0")đ</strong></td>
+                                    <td data-label="Nội dung CK"><code>@(log.TransferContent ?? "-")</code></td>
+                                    <td data-label="Khoản phạt">
+                                        @if (!string.IsNullOrWhiteSpace(log.MatchedFineCode))
+                                        {
+                                            <a href="/admin/circulation?q=@Uri.EscapeDataString(log.MatchedFineCode)#fines"><strong>@log.MatchedFineCode</strong></a>
+                                        }
+                                        else
+                                        {
+                                            <span>Chưa khớp</span>
+                                        }
+                                    </td>
+                                    <td data-label="Kết quả">
+                                        <span class="status @(log.Status is WebhookMatchStatus.MatchedPaid or WebhookMatchStatus.MatchedPartial ? "" : "status-pendingapproval")">@log.Status.ToVietnamese()</span>
+                                        @if (!string.IsNullOrWhiteSpace(log.Note))
+                                        {
+                                            <small>@log.Note</small>
+                                        }
+                                    </td>
+                                </tr>
+                            }
+                        </tbody>
+                    </table>
+                </div>
+            }
+        </section>
+
+        <section id="email-reminders" class="panel automation-panel">
+            <div class="panel-head">
+                <div>
+                    <span class="eyebrow">Nhắc hạn tự động</span>
+                    <h2>Email nhắc sắp đến hạn &amp; quá hạn trả sách</h2>
+                </div>
+                <span class="status @(Model.SmtpConfigured ? "" : "status-pendingapproval")">
+                    @(Model.SmtpConfigured ? "SMTP đã sẵn sàng gửi thư thật" : "Chưa cấu hình SMTP (ghi nhật ký mô phỏng nội bộ)")
+                </span>
+            </div>
+
+            <div class="automation-meta-grid">
+                <div class="automation-meta-card">
+                    <strong>Phiếu sắp đến hạn trả (@settings.DueSoonReminderHours giờ tới)</strong>
+                    <span class="metric-inline">@Model.DueSoonCandidateCount phiếu đang mở</span>
+                </div>
+                <div class="automation-meta-card">
+                    <strong>Phiếu đang quá hạn cần nhắc</strong>
+                    <span class="metric-inline">@Model.OverdueCandidateCount phiếu quá hạn</span>
+                </div>
+                <div class="automation-meta-card">
+                    <strong>Chống gửi trùng thông minh</strong>
+                    <span>Mỗi phiếu chỉ nhắc tối đa 1 lần / mốc sắp hạn và mỗi @settings.OverdueReminderIntervalDays ngày khi quá hạn.</span>
+                </div>
+            </div>
+
+            <div class="automation-actions-grid">
+                <div class="automation-action-box">
+                    <strong>Chạy quét &amp; gửi Email nhắc hạn ngay</strong>
+                    <p>Kiểm tra toàn bộ phiếu đang mượn / quá hạn và gửi email tới độc giả đủ điều kiện.</p>
+                    <button id="run-reminders-btn" class="button button-small" type="button">Quét &amp; gửi Email nhắc hạn ngay</button>
+                </div>
+                <form id="test-email-form" class="automation-action-box inline-form">
+                    <div style="flex:1 1 100%">
+                        <strong>Gửi Email thử nghiệm</strong>
+                        <p>Kiểm tra định dạng email nhắc hạn và kết nối SMTP tới một hộp thư bất kỳ.</p>
+                    </div>
+                    <input name="recipientEmail" type="email" required value="reader@library.com" placeholder="email-doc-gia@domain.com" aria-label="Email nhận thử nghiệm" />
+                    <button class="button button-small button-secondary" type="submit">Gửi email thử</button>
+                </form>
+            </div>
+
+            <div class="panel-head" style="margin-top:1.15rem">
+                <h3>Nhật ký gửi Email tự động</h3>
+                <span>@Model.RecentEmailLogs.Count bản ghi gần nhất</span>
+            </div>
+            @if (Model.RecentEmailLogs.Count == 0)
+            {
+                <p class="empty-inline">Chưa có email nhắc hạn nào được gửi hoặc mô phỏng.</p>
+            }
+            else
+            {
+                <div class="data-table-wrap">
+                    <table class="data-table automation-table">
+                        <thead>
+                            <tr>
+                                <th>Thời gian</th>
+                                <th>Người nhận</th>
+                                <th>Loại thư</th>
+                                <th>Trạng thái</th>
+                                <th>Tiêu đề &amp; Nội dung</th>
+                            </tr>
+                        </thead>
+                        <tbody>
+                            @foreach (var mail in Model.RecentEmailLogs)
+                            {
+                                <tr>
+                                    <td data-label="Thời gian" class="nowrap-cell">
+                                        <strong>@mail.SentAt.ToLocalTime().ToString("dd/MM/yyyy")</strong>
+                                        <small>@mail.SentAt.ToLocalTime().ToString("HH:mm:ss")</small>
+                                    </td>
+                                    <td data-label="Người nhận">
+                                        <strong>@(mail.RecipientName ?? mail.RecipientEmail)</strong>
+                                        <small>@mail.RecipientEmail</small>
+                                    </td>
+                                    <td data-label="Loại thư"><span class="status">@mail.TemplateKind.ToVietnamese()</span></td>
+                                    <td data-label="Trạng thái">
+                                        <span class="status @(mail.Status == EmailDispatchStatus.Sent ? "" : mail.Status == EmailDispatchStatus.Failed ? "status-overdue" : "status-pendingapproval")">@mail.Status.ToVietnamese()</span>
+                                        @if (!string.IsNullOrWhiteSpace(mail.ErrorMessage))
+                                        {
+                                            <small>@mail.ErrorMessage</small>
+                                        }
+                                    </td>
+                                    <td data-label="Tiêu đề &amp; Nội dung">
+                                        <strong>@mail.Subject</strong>
+                                        @if (!string.IsNullOrWhiteSpace(mail.BodyPreview))
+                                        {
+                                            <details class="audit-diff-details">
+                                                <summary>Xem tóm tắt nội dung email</summary>
+                                                <div class="audit-diff-card">@mail.BodyPreview</div>
+                                            </details>
+                                        }
+                                    </td>
+                                </tr>
+                            }
+                        </tbody>
+                    </table>
+                </div>
+            }
+        </section>
+    </section>
+</div>
+@section Scripts { <script src="~/js/admin-settings.js" asp-append-version="true"></script> }

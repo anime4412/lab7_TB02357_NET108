@@ -1,0 +1,261 @@
+@model DedicatedCatalogPage
+@{
+    ViewData["Title"] = "Kho sách";
+    var isInternalUser = User.IsInRole("Staff") || User.IsInRole("Administrator");
+    var activeCategory = Model.CategoryId.HasValue
+        ? Model.Categories.FirstOrDefault(x => x.Id == Model.CategoryId.Value)
+        : null;
+}
+
+<section class="portal-hero catalog-hero">
+    <div class="shell catalog-hero-inner">
+        <div>
+            <span class="eyebrow">THƯ VIỆN SỐ · TOÀN BỘ TỦ SÁCH</span>
+            <h1>Kho Sách LibraryHub</h1>
+            <p>Tra cứu thông minh, lọc theo thể loại, tác giả hoặc trạng thái sẵn có và thêm nhanh vào giỏ mượn trực tuyến (@Model.BorrowPeriodDays ngày mượn tiêu chuẩn).</p>
+        </div>
+        <div class="catalog-hero-stats" aria-label="Thống kê kho sách">
+            <div>
+                <strong>@Model.TotalCatalogBooks</strong>
+                <span>đầu sách</span>
+            </div>
+            <div>
+                <strong>@Model.AvailableBookTitles</strong>
+                <span>sẵn sàng mượn</span>
+            </div>
+            <div>
+                <strong>@Model.Categories.Count</strong>
+                <span>chủ đề</span>
+            </div>
+        </div>
+    </div>
+</section>
+
+<div id="catalog-antiforgery" hidden>@Html.AntiForgeryToken()</div>
+
+<section class="shell section catalog-page-section">
+    <form class="panel catalog-workbench" method="get" action="/catalog">
+        <div class="catalog-filter-grid">
+            <label class="catalog-filter-search">
+                <span>Tìm kiếm thông minh</span>
+                <div class="hero-search-shell">
+                    <div class="search hero-search">
+                        <span class="search-icon" aria-hidden="true">
+                            <svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="1.8"><circle cx="11" cy="11" r="7"/><path d="m21 21-4.3-4.3"/></svg>
+                        </span>
+                        <input id="hero-search-input" name="q" value="@Model.Query" autocomplete="off" placeholder="Tên sách, tác giả, ISBN hoặc từ khóa…" aria-label="Tìm trong kho sách" />
+                    </div>
+                    <div id="hero-smart-dropdown" class="smart-dropdown" hidden></div>
+                </div>
+            </label>
+
+            <label>
+                <span>Thể loại</span>
+                <select name="categoryId">
+                    <option value="">Tất cả thể loại</option>
+                    @foreach (var cat in Model.Categories)
+                    {
+                        if (Model.CategoryId == cat.Id)
+                        {
+                            <option value="@cat.Id" selected>@cat.Name (@cat.BookCount)</option>
+                        }
+                        else
+                        {
+                            <option value="@cat.Id">@cat.Name (@cat.BookCount)</option>
+                        }
+                    }
+                </select>
+            </label>
+
+            <label>
+                <span>Tác giả</span>
+                <select name="author">
+                    <option value="">Tất cả tác giả</option>
+                    @foreach (var authorName in Model.Authors)
+                    {
+                        if (string.Equals(Model.Author, authorName, StringComparison.OrdinalIgnoreCase))
+                        {
+                            <option value="@authorName" selected>@authorName</option>
+                        }
+                        else
+                        {
+                            <option value="@authorName">@authorName</option>
+                        }
+                    }
+                </select>
+            </label>
+
+            <label>
+                <span>Sắp xếp</span>
+                <select name="sort">
+                    <option value="popular" selected="@(Model.Sort == "popular")">Đọc nhiều nhất</option>
+                    <option value="newest" selected="@(Model.Sort == "newest")">Mới cập nhật</option>
+                    <option value="year_desc" selected="@(Model.Sort == "year_desc")">Năm xuất bản (Mới → Cũ)</option>
+                    <option value="year_asc" selected="@(Model.Sort == "year_asc")">Năm xuất bản (Cũ → Mới)</option>
+                    <option value="title_asc" selected="@(Model.Sort == "title_asc")">Tên sách (A → Z)</option>
+                </select>
+            </label>
+        </div>
+
+        <div class="catalog-workbench-foot">
+            <label class="catalog-toggle-check">
+                <input type="checkbox" name="availableOnly" value="true" checked="@Model.AvailableOnly" />
+                <span>Chỉ hiện sách đang còn sẵn để mượn</span>
+            </label>
+            <div class="action-row">
+                <a class="button button-small button-secondary" href="/catalog">Đặt lại</a>
+                <button class="button button-small" type="submit">Lọc kho sách</button>
+            </div>
+        </div>
+
+        @if (Model.Categories.Count > 0)
+        {
+            <div class="catalog-category-pills" aria-label="Lọc nhanh theo danh mục">
+                <a class="quick-chip @(!Model.CategoryId.HasValue ? "active" : null)" href="/catalog@(Model.AvailableOnly ? "?availableOnly=true" : "")">Tất cả (@Model.TotalCatalogBooks)</a>
+                @foreach (var cat in Model.Categories)
+                {
+                    var catHref = $"/catalog?categoryId={cat.Id}" +
+                        (!string.IsNullOrWhiteSpace(Model.Sort) && Model.Sort != "popular" ? $"&sort={Uri.EscapeDataString(Model.Sort)}" : "") +
+                        (Model.AvailableOnly ? "&availableOnly=true" : "");
+                    <a class="quick-chip @(Model.CategoryId == cat.Id ? "active" : null)" href="@catHref">@cat.Name (@cat.BookCount)</a>
+                }
+            </div>
+        }
+    </form>
+
+    <div class="catalog-result-header">
+        <div>
+            <h2>
+                @if (activeCategory is not null)
+                {
+                    @activeCategory.Name
+                }
+                else if (!string.IsNullOrWhiteSpace(Model.Query))
+                {
+                    @($"Kết quả cho “{Model.Query}”")
+                }
+                else
+                {
+                    @("Toàn bộ đầu sách")
+                }
+            </h2>
+            <p class="catalog-result-sub">
+                Tìm thấy <strong>@Model.TotalMatchedBooks</strong> đầu sách phù hợp
+                @if (!string.IsNullOrWhiteSpace(Model.Author))
+                {
+                    @($" · Tác giả: {Model.Author}")
+                }
+                @if (Model.AvailableOnly)
+                {
+                    @(" · Chỉ hiện sách còn sẵn")
+                }
+            </p>
+        </div>
+        <a class="pp-view-all" href="/">← VỀ KỆ SÁCH 3D TRANG CHỦ</a>
+    </div>
+
+    @if (Model.Books.Count == 0)
+    {
+        <div class="panel empty-panel">
+            <h3>Không tìm thấy đầu sách phù hợp</h3>
+            <p>Hãy bỏ bớt điều kiện lọc hoặc tìm với từ khóa ngắn hơn.</p>
+            <a class="button" href="/catalog">Xem tất cả sách</a>
+        </div>
+    }
+    else
+    {
+        <div class="book-grid">
+            @foreach (var book in Model.Books)
+            {
+                var hasRating = Model.Ratings.TryGetValue(book.Id, out var rating);
+                var filledStars = hasRating ? Math.Clamp((int)Math.Round(rating, MidpointRounding.AwayFromZero), 0, 5) : 0;
+                var starDisplay = new string('★', filledStars) + new string('☆', 5 - filledStars);
+                var isAvailable = book.Status == BookStatus.Available && book.AvailableQuantity > 0;
+                <article class="book-card"
+                         data-tilt-card
+                         data-book-id="@book.Id"
+                         data-book-title="@book.Title"
+                         data-book-author="@book.Author?.Name"
+                         data-book-category="@book.Category?.Name"
+                         data-book-year="@book.PublicationYear"
+                         data-book-isbn="@book.Isbn"
+                         data-book-description="@book.Description"
+                         data-book-available="@book.AvailableQuantity"
+                         data-book-cover="@book.CoverImagePath">
+                    <div class="cover-shell">
+                        <a class="cover" href="/books/@book.Id">
+                            <span aria-hidden="true">@book.Title[..Math.Min(1, book.Title.Length)]</span>
+                            @if (!string.IsNullOrWhiteSpace(book.CoverImagePath))
+                            {
+                                <img src="@book.CoverImagePath" alt="Bìa @book.Title" data-image-fallback />
+                            }
+                        </a>
+                        <div class="book-quick-actions">
+                            <button type="button" class="quick-btn js-quick-preview">Xem nhanh 3D</button>
+                        </div>
+                    </div>
+                    <div class="pp-book-info">
+                        <h3><a href="/books/@book.Id">@book.Title</a></h3>
+                        <p class="pp-book-author">@book.Author?.Name</p>
+                        <div class="pp-book-rating">
+                            <span class="pp-stars" aria-hidden="true">@starDisplay</span>
+                            <span>@(hasRating ? rating.ToString("0.0") : "Chưa đánh giá") · @book.ViewCount lượt xem</span>
+                        </div>
+                        <div class="pp-book-footer">
+                            <span class="pp-stock-label @(isAvailable ? "is-available" : "is-out")">
+                                <i class="pulse-dot" aria-hidden="true"></i>
+                                @(isAvailable ? $"Còn {book.AvailableQuantity} cuốn" : "Đặt trước")
+                            </span>
+                            @if (!isInternalUser && isAvailable)
+                            {
+                                <button type="button" class="pp-bag-btn js-quick-add-cart" data-book-id="@book.Id" aria-label="Thêm @book.Title vào giỏ mượn" title="Thêm vào giỏ mượn">
+                                    <svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="1.8" aria-hidden="true"><path d="M6 7h12l-1 13H7L6 7Z"/><path d="M9 7V5a3 3 0 0 1 6 0v2"/></svg>
+                                </button>
+                            }
+                        </div>
+                    </div>
+                </article>
+            }
+        </div>
+
+        @if (Model.TotalPages > 1)
+        {
+            var startIndex = (Model.Page - 1) * Model.PageSize + 1;
+            var endIndex = startIndex + Model.Books.Count - 1;
+            <div class="catalog-pager-bar">
+                <span class="catalog-pager-meta">Trang <strong>@Model.Page / @Model.TotalPages</strong> · Hiển thị @startIndex–@endIndex trong @Model.TotalMatchedBooks đầu sách</span>
+                <partial name="_Pager" model="@(new PagerModel(Model.Page, Model.TotalPages, Context.Request.QueryString.Value ?? ""))" />
+            </div>
+        }
+    }
+</section>
+
+<dialog id="book-preview-dialog" class="library-dialog preview-dialog" aria-labelledby="preview-dialog-title">
+    <div class="preview-dialog-card">
+        <button class="preview-close icon-button" type="button" data-preview-close aria-label="Đóng xem nhanh">×</button>
+        <div class="preview-grid">
+            <div class="preview-3d-wrap" id="preview-book3d-stage">
+                <canvas aria-label="Xem sách 3D"></canvas>
+            </div>
+            <div class="preview-body">
+                <span class="eyebrow" data-preview-meta></span>
+                <h2 id="preview-dialog-title" data-preview-title></h2>
+                <p class="preview-author" data-preview-author></p>
+                <span class="availability is-available" data-preview-stock></span>
+                <p class="preview-desc" data-preview-description></p>
+                <div class="preview-actions">
+                    @if (!isInternalUser)
+                    {
+                        <button type="button" class="button" data-preview-add>Thêm vào giỏ mượn</button>
+                    }
+                    <a class="button button-secondary" href="#" data-preview-link>Xem chi tiết đầy đủ</a>
+                </div>
+            </div>
+        </div>
+    </div>
+</dialog>
+
+@section Scripts {
+    <script src="~/js/borrow-cart.js" asp-append-version="true"></script>
+    <script type="module" src="~/js/catalog-effects.js" asp-append-version="true"></script>
+}

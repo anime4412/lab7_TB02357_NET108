@@ -1,0 +1,149 @@
+@model AdminAuditLogsViewModel
+@{
+    ViewData["Title"] = "Nhật ký kiểm toán";
+    ViewData["AdminSection"] = "audit";
+}
+<div class="admin-shell">
+    <partial name="_AdminNav" />
+    <section class="admin-main">
+        <div class="admin-heading">
+            <div>
+                <span class="eyebrow">Bảo mật &amp; truy vết</span>
+                <h1>Nhật ký hoạt động hệ thống</h1>
+                <p>Theo dõi mọi thao tác quan trọng bằng ngôn ngữ dễ đọc: đối soát VietQR, miễn/thu phạt, chỉnh sửa kho sách, khóa tài khoản độc giả và cấu hình.</p>
+            </div>
+            <div class="action-row">
+                <a class="button button-small button-secondary" href="/admin">Về tổng quan</a>
+            </div>
+        </div>
+
+        <form class="panel filter-form audit-filter-form" method="get">
+            <label>Tìm kiếm
+                <input name="q" value="@Model.Query" placeholder="Người thao tác, mã đối tượng, nội dung..." />
+            </label>
+            <label>Loại thao tác
+                <select name="actionFilter">
+                    <option value="">Tất cả thao tác</option>
+                    @foreach (var act in Model.AvailableActions)
+                    {
+                        if (Model.ActionFilter == act) { <option value="@act" selected>@AuditLogFormatter.ActionLabel(act)</option> }
+                        else { <option value="@act">@AuditLogFormatter.ActionLabel(act)</option> }
+                    }
+                </select>
+            </label>
+            <label>Đối tượng
+                <select name="entityType">
+                    <option value="">Tất cả đối tượng</option>
+                    @foreach (var ent in Model.AvailableEntityTypes)
+                    {
+                        if (Model.EntityTypeFilter == ent) { <option value="@ent" selected>@AuditLogFormatter.EntityLabel(ent)</option> }
+                        else { <option value="@ent">@AuditLogFormatter.EntityLabel(ent)</option> }
+                    }
+                </select>
+            </label>
+            <label>Từ ngày
+                <input name="from" type="date" value="@(Model.FromDate?.ToString("yyyy-MM-dd"))" />
+            </label>
+            <label>Đến ngày
+                <input name="to" type="date" value="@(Model.ToDate?.ToString("yyyy-MM-dd"))" />
+            </label>
+            <div class="filter-actions">
+                <button class="button button-small" type="submit">Lọc nhật ký</button>
+                <a class="button button-small button-secondary" href="/admin/audit-logs">Đặt lại</a>
+            </div>
+        </form>
+
+        <section class="panel table-panel">
+            <div class="panel-head" style="padding:1rem 1.2rem">
+                <h2>Lịch sử thay đổi</h2>
+                <span>@Model.Logs.Total bản ghi</span>
+            </div>
+            @if (Model.Logs.Items.Count == 0)
+            {
+                <p class="empty-inline" style="padding:1.5rem">Chưa có bản ghi nhật ký phù hợp với bộ lọc hiện tại.</p>
+            }
+            else
+            {
+                <div class="data-table-wrap">
+                    <table class="data-table audit-table">
+                        <thead>
+                            <tr>
+                                <th>Thời gian</th>
+                                <th>Người thực hiện</th>
+                                <th>Thao tác</th>
+                                <th>Đối tượng</th>
+                                <th>Nội dung &amp; thay đổi chi tiết</th>
+                            </tr>
+                        </thead>
+                        <tbody>
+                            @foreach (var log in Model.Logs.Items)
+                            {
+                                var beforeFields = AuditLogFormatter.ParseFields(log.BeforeJson, log.EntityType);
+                                var afterFields = AuditLogFormatter.ParseFields(log.AfterJson, log.EntityType);
+                                <tr>
+                                    <td data-label="Thời gian" class="nowrap-cell">
+                                        <strong>@log.CreatedAt.ToLocalTime().ToString("dd/MM/yyyy")</strong>
+                                        <small>@log.CreatedAt.ToLocalTime().ToString("HH:mm:ss")</small>
+                                    </td>
+                                    <td data-label="Người thực hiện">
+                                        <strong>@log.ActorName</strong>
+                                        @if (!string.IsNullOrWhiteSpace(log.IpAddress))
+                                        {
+                                            <small>Địa chỉ IP: @(log.IpAddress == "::1" ? "Nội bộ (localhost)" : log.IpAddress)</small>
+                                        }
+                                    </td>
+                                    <td data-label="Thao tác"><span class="status">@AuditLogFormatter.ActionLabel(log.Action)</span></td>
+                                    <td data-label="Đối tượng">
+                                        <strong>@AuditLogFormatter.EntityLabel(log.EntityType)</strong>
+                                        @if (!string.IsNullOrWhiteSpace(log.EntityId))
+                                        {
+                                            <small>Mã: @log.EntityId</small>
+                                        }
+                                    </td>
+                                    <td data-label="Nội dung & thay đổi">
+                                        <div>@(log.Summary ?? "-")</div>
+                                        @if (beforeFields.Count > 0 || afterFields.Count > 0)
+                                        {
+                                            <details class="audit-diff-details">
+                                                <summary>Xem chi tiết trước / sau khi thay đổi</summary>
+                                                <div class="audit-diff-grid">
+                                                    @if (beforeFields.Count > 0)
+                                                    {
+                                                        <div class="audit-diff-card">
+                                                            <strong>Trước thay đổi</strong>
+                                                            <ul class="audit-kv-list">
+                                                                @foreach (var field in beforeFields)
+                                                                {
+                                                                    <li><span>@field.Label:</span> <b>@field.Value</b></li>
+                                                                }
+                                                            </ul>
+                                                        </div>
+                                                    }
+                                                    @if (afterFields.Count > 0)
+                                                    {
+                                                        <div class="audit-diff-card audit-diff-card-after">
+                                                            <strong>Sau thay đổi</strong>
+                                                            <ul class="audit-kv-list">
+                                                                @foreach (var field in afterFields)
+                                                                {
+                                                                    <li><span>@field.Label:</span> <b>@field.Value</b></li>
+                                                                }
+                                                            </ul>
+                                                        </div>
+                                                    }
+                                                </div>
+                                            </details>
+                                        }
+                                    </td>
+                                </tr>
+                            }
+                        </tbody>
+                    </table>
+                </div>
+                <div style="padding:0 1rem 1.2rem">
+                    @await Html.PartialAsync("_Pager", new PagerModel(Model.Logs.Page, Model.Logs.TotalPages, Context.Request.QueryString.Value ?? "", "page"))
+                </div>
+            }
+        </section>
+    </section>
+</div>
